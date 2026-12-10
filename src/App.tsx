@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { createFixtureFeed } from './fixture';
+import { createFixtureFeed, SCAN_INTERVAL_MS } from './fixture';
 
 type Item = {
   id: string;
@@ -111,13 +111,14 @@ function App() {
   const [lastPoll, setLastPoll] = useState(0);
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
   const previous = useRef<Set<string>>(new Set());
+  const lastScanSlot = useRef<number | null>(null);
   const runId = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [clock, setClock] = useState(() => Date.now());
   const [tab, setTab] = useState('Root cause');
   const [activeView, setActiveView] = useState<'live' | 'forensics' | 'blueprint'>('live');
 
   useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 15000);
+    const timer = window.setInterval(() => setClock(Date.now()), SCAN_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -130,15 +131,22 @@ function App() {
         // each subsequent poll; the UI and fail-closed gates stay unchanged.
         const data = createFixtureFeed(Date.now(), runId.current) as Feed;
         const ids = new Set((data.live?.items || []).map(item => item.id));
-        if (previous.current.size) setNewIds(new Set([...ids].filter(id => !previous.current.has(id))));
+        const scanSlot = data.config?.scan_slot;
+        const isNewScanSlot = lastScanSlot.current === null || lastScanSlot.current !== scanSlot;
+        if (mounted && isNewScanSlot) {
+          setNewIds(previous.current.size
+            ? new Set([...ids].filter(id => !previous.current.has(id)))
+            : ids);
+        }
         previous.current = ids;
+        lastScanSlot.current = typeof scanSlot === 'number' ? scanSlot : null;
         if (mounted) { setFeed(data); setError(''); setLastPoll(Date.now()); }
       } catch (cause) {
         if (mounted) setError(cause instanceof Error ? cause.message : 'Unable to read scanner feed');
       }
     };
     void poll();
-    timer = window.setInterval(() => void poll(), 15 * 1000);
+    timer = window.setInterval(() => void poll(), SCAN_INTERVAL_MS);
     return () => { mounted = false; if (timer) window.clearInterval(timer); };
   }, []);
 
@@ -192,9 +200,12 @@ function App() {
         <Metric label="Gas gwei" value={fmt(network.gas_gwei, 3)} testid="gas" />
         <Metric label="Scanner" value={network.scanner_running ? 'running' : 'stopped'} tone={network.scanner_running ? 'positive' : 'danger'} testid="scanner" />
         <Metric label="Active pools" value={network.active_pools} testid="active-pools" />
-        <Metric label="Fresh + positive" value={freshPositive.length} tone={freshPositive.length ? 'positive' : 'warn'} testid="fresh-positive" />
+        <Metric label="Fresh + positive / current" value={freshPositive.length} tone={freshPositive.length ? 'positive' : 'warn'} testid="fresh-positive" />
+        <Metric label="New this rotation" value={feed ? `+${newIds.size}` : '—'} tone={newIds.size ? 'positive' : 'neutral'} testid="new-this-rotation" />
         <Metric label="Feed updated" value={feed ? age(feed.generated_at) : 'loading'} tone={liveSourceFresh ? 'positive' : 'warn'} testid="feed-updated" />
       </div>
+
+      <div className="section-note mono" data-testid="rotation-status">{feed ? `+${newIds.size} new routes in this 15s rotation · ${feed.config?.rotating_opportunity_count ?? '—'} rotating candidates · ${freshPositive.length} fresh + positive now` : 'Waiting for the first 15s rotation sample.'}</div>
 
       {activeView === 'live' && <>
         <Section title="Pool state" kicker="Market state · read-only" testid="pool-price-table"><div className="table-wrap"><table><thead><tr>{['Token', 'Balancer liquidity', 'Aave liquidity', 'Block'].map((heading, index) => <th key={heading} className={index ? 'right' : ''}>{heading}</th>)}</tr></thead><tbody>{liquidity.map((row, index) => <tr key={row.symbol || index}><td className="mono">{row.symbol || '—'}</td><td className="mono right">{fmt(row.balancer, 2)}</td><td className="mono right">{fmt(row.aave, 2)}</td><td className="mono right dim">{feed?.liquidity.block ?? '—'}</td></tr>)}</tbody></table></div></Section>

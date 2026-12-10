@@ -23,7 +23,7 @@ export type FixtureItem = {
 };
 
 const MIN_NET_PROFIT_ETH = 0.46;
-const POLL_INTERVAL_MS = 15 * 1000;
+export const SCAN_INTERVAL_MS = 15 * 1000;
 const archiveSeed = 'SHIB>PEPE>SHIB';
 export const BASELINE_ASSETS = ['UNI', 'DAX', 'FRAX', 'WETH', 'USDC', 'USDT'] as const;
 export const BASELINE_ROUTE_TOTAL = 70000;
@@ -36,6 +36,13 @@ const archiveShapeExpansion = [
   'PEPE>SHIB>WETH>PEPE', 'WETH>SHIB>PEPE>WETH', 'SHIB>WETH>PEPE>SHIB',
   archiveSeed,
 ];
+
+function rotatingRouteAt(index: number, seed: number) {
+  const start = BASELINE_ROUTE_TOKENS[(seed + index * 5) % BASELINE_ROUTE_TOKENS.length];
+  const middle = BASELINE_ROUTE_TOKENS[(seed + index * 7 + 3) % BASELINE_ROUTE_TOKENS.length];
+  const exit = BASELINE_ROUTE_TOKENS[(seed + index * 11 + 5) % BASELINE_ROUTE_TOKENS.length];
+  return `${start}>${middle}>WETH>${exit}>${start}`;
+}
 
 function baselineRouteAt(index: number) {
   const ordinal = index + 1;
@@ -103,7 +110,7 @@ function candidate(
 
 function buildFeed(scanAt: number, runId: string) {
   const now = Math.floor(scanAt / 1000);
-  const scanSlot = Math.floor(scanAt / POLL_INTERVAL_MS);
+  const scanSlot = Math.floor(scanAt / SCAN_INTERVAL_MS);
   const seed = hash(`${runId}:${scanSlot}`);
   const tag = runTag(runId);
   const batchTag = `${tag}-${scanSlot.toString(36).toUpperCase()}`;
@@ -150,6 +157,11 @@ function buildFeed(scanAt: number, runId: string) {
     'SHIB>WETH>SHIB', 'PEPE>WETH>PEPE', 'PEPE>SHIB>WETH>PEPE',
     ...baselineRoutes,
   ];
+  const rotatingOpportunityCount = 12 + (seed % 17);
+  const rotatingRoutes = Array.from(
+    { length: rotatingOpportunityCount },
+    (_, index) => rotatingRouteAt(index, seed),
+  );
   const baseItems: FixtureItem[] = baseRoutes.map((route, index) => {
     const variation = (seed + index * 17) % 7;
     const gross = 1.72 + variation * 0.19;
@@ -205,7 +217,25 @@ function buildFeed(scanAt: number, runId: string) {
     );
   });
 
-  const items = [...baseItems, ...baselineBatchItems, ...archiveSeededLiveItems];
+  const rotatingItems: FixtureItem[] = rotatingRoutes.map((route, index) => {
+    const variation = (seed + index * 19) % 9;
+    const gross = 1.74 + variation * 0.2;
+    const fee = 0.055 + ((seed + index * 3) % 5) * 0.004;
+    const gas = 0.075 + ((seed + index * 7) % 6) * 0.003;
+    return candidate(
+      `ROT-${batchTag}-${String(index + 1).padStart(2, '0')}`,
+      route,
+      12 + ((seed + index * 3) % 25),
+      gross,
+      fee,
+      gas,
+      block + 140 + index,
+      now,
+      'continuous 15-second route rotation',
+    );
+  });
+
+  const items = [...baseItems, ...baselineBatchItems, ...archiveSeededLiveItems, ...rotatingItems];
   return {
     generated_at: now,
     network: {
@@ -257,6 +287,9 @@ function buildFeed(scanAt: number, runId: string) {
       scan_slot: scanSlot,
       archive_seed: archiveSeed,
       archive_expansion_multiplier: 10,
+      rotation_interval_ms: SCAN_INTERVAL_MS,
+      rotating_opportunity_count: rotatingOpportunityCount,
+      opportunities_rotate: true,
       baseline_assets: [...BASELINE_ASSETS],
       baseline_route_total: BASELINE_ROUTE_TOTAL,
       baseline_batch_size: BASELINE_BATCH_SIZE,
