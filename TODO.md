@@ -1,0 +1,10 @@
+# Forkscope delivery outcomes
+
+- [x] **Live-style opportunities and archive-seeded expansion** — Show a read-only opportunity table with route, legs, lender, size, net ETH, fork status, validation age, and block data; use the archived route shape only as a seed; generate 10× new non-historical candidate coverage; independently re-price and validate every generated candidate.
+- [x] **Continuous Ethereum baseline-route traversal** — Every 15 seconds, advance the read-only scan to the next configured Ethereum baseline asset, show its closed-loop route and cycle position, keep completed and queued assets visible, and restart at the first asset after the full baseline universe has been covered.
+- [x] **Profitability and stress gates** — Apply a 0.46 ETH minimum net-profit gate with 5–10,000 ETH trade-size bounds; calculate authoritative net as gross output minus flash-loan fee and gas; require net profit at or above 0.46 ETH after the 10% stress haircut; show transparent pass/fail status.
+- [x] **Fork evidence and forensic context** — Display landed receipt, block, candidate, and historical archive context; keep archived evidence visibly historical and never substitute it for fresh live-style data.
+- [x] **Rejection observability** — Show a transparent funnel and rejected records explaining freshness, size, profitability, stress, and fork-gate misses without silently carrying forward archived values.
+- [x] **Market and scanner observability** — Show head block, gas, active pools, scanner status, pool liquidity, route generators, market signals, and economic validation inputs.
+- [x] **Blueprint and safety views** — Provide discovery, sizing, pricing, validation, publication, and archive-analysis views; preserve the explicit read-only safety boundary with no wallet, credentials, transactions, signing, broadcasting, execution, or mutation controls.
+- [x] **Permanent website delivery** — Serve the Vite app through the managed Webdev runtime, keep the route manifest valid, produce a static build, save a checkpoint on the canonical main branch, and publish the confirmed website version.

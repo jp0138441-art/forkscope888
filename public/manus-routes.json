@@ -1,0 +1,5 @@
+{
+  "routes": [
+    { "path": "/", "title": "Forkscope Read-only Scanner Dashboard" }
+  ]
+}
